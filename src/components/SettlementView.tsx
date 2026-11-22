@@ -509,6 +509,11 @@ export default function SettlementView() {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
+  // 切換使用者時，立刻收掉還款頁的 toast，避免擋住「已切換為…」的提示
+  useEffect(() => {
+    setToastMessage(null);
+  }, [currentUser.id]);
+
   // 嚴格比對原始成員 ID 之輔助函式
   const resolveMemberId = (memberId?: string, nameOrPayer?: string): string => {
     if (memberId && (memberId === 'user_me' || memberId === 'user_lin' || memberId === 'user_ming')) {
