@@ -881,7 +881,7 @@ export default function SettlementView() {
       setIsPaymentModalOpen(false);
       setSelectedPayableCardIds({});
       setProofImage(null);
-      showToast(`已建立還款申請，${relatedIds.length} 筆支出已連鎖鎖定！`);
+      showToast(`已送出 ${relatedIds.length} 筆還款申請`);
     } else {
       showToast(res.error || '建立還款申請失敗');
     }
@@ -967,9 +967,9 @@ export default function SettlementView() {
     <div className="space-y-6 animate-in fade-in duration-300">
       {/* Toast Alert */}
       {toastMessage && (
-        <div className="fixed top-6 left-1/2 -translate-x-1/2 z-50 bg-[#3A342E] text-white text-xs px-4 py-3 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2 duration-200">
-          <CheckCircle size={16} className="text-[#8FB96C]" />
-          <span className="font-sans font-medium">{toastMessage}</span>
+        <div className="fixed top-6 left-1/2 -translate-x-1/2 z-50 w-max max-w-[calc(100vw-32px)] bg-[#322f35] text-[#f5eff7] text-sm px-4 py-3.5 rounded shadow-lg flex items-center gap-3 animate-in fade-in slide-in-from-top-2 duration-200">
+          <CheckCircle size={18} className="text-[#8FB96C] shrink-0" />
+          <span className="font-sans">{toastMessage}</span>
         </div>
       )}
 
@@ -3039,7 +3039,7 @@ export default function SettlementView() {
                     onClick={() => {
                       const res = approveSettlement(auditModalOrder.id);
                       if (res.success) {
-                        showToast(`已確認核對無誤！${auditModalOrder.relatedExpenseIds.length} 筆支出已順利平帳結清。`);
+                        showToast(`已確認收款，${auditModalOrder.relatedExpenseIds.length} 筆支出已結清。`);
                         setAuditModalOrder(null);
                         setShowRejectMenu(false);
                         setIsExpenseListExpanded(false);

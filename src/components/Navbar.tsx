@@ -564,9 +564,8 @@ export default function Navbar({
 
         {/* Global Feedback Toast */}
         {profileFeedback && (
-          <div className="fixed top-6 left-1/2 -translate-x-1/2 px-4 py-2 bg-[#3A342E] text-white text-xs font-medium rounded-xl shadow-xl flex items-center gap-2 z-[70] animate-in fade-in slide-in-from-top-1 duration-200">
-            <CheckCircle size={14} className="text-[#8FB96C]" />
-            <span>{profileFeedback}</span>
+          <div className="fixed top-6 left-1/2 -translate-x-1/2 z-[70] w-max max-w-[calc(100vw-32px)] px-4 py-3.5 bg-[#322f35] text-[#f5eff7] text-sm rounded shadow-lg animate-in fade-in slide-in-from-top-1 duration-200">
+            {profileFeedback}
           </div>
         )}
       </header>
