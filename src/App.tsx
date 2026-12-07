@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import Navbar from './components/Navbar';
 import DashboardView from './components/DashboardView';
@@ -9,6 +9,14 @@ import SettingsView from './components/SettingsView';
 import AddExpenseModal from './components/AddExpenseModal';
 import { TEST_USERS } from './types';
 import { LedgerProvider, useLedger } from './context/LedgerContext';
+
+// 合法的分頁名稱，網址格式為 #/分頁名稱（例如 #/settlement）
+const VALID_TABS = ['home', 'details', 'settlement', 'reports', 'settings'];
+
+const getTabFromHash = () => {
+  const tab = window.location.hash.replace(/^#\/?/, '');
+  return VALID_TABS.includes(tab) ? tab : null;
+};
 
 function AppContent() {
   const {
@@ -31,6 +39,37 @@ function AppContent() {
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, [activeTab]);
+
+    // 網址與分頁同步（1/3）：第一次載入時，若網址已有分頁（例如 #/settlement），就切到該分頁
+  const [hashReady, setHashReady] = useState(false);
+  useEffect(() => {
+    const tab = getTabFromHash();
+    if (tab && tab !== activeTab) setActiveTab(tab as typeof activeTab);
+    setHashReady(true);
+  }, []);
+
+  // 網址與分頁同步（2/3）：切換分頁時，更新網址
+  useEffect(() => {
+    if (!hashReady) return;
+    const target = `#/${activeTab}`;
+    if (window.location.hash === target) return;
+    if (!window.location.hash) {
+      // 第一次進站網址是空的，用取代的方式，避免多出一個「上一頁」
+      window.history.replaceState(null, '', target);
+    } else {
+      window.location.hash = target;
+    }
+  }, [activeTab, hashReady]);
+
+  // 網址與分頁同步（3/3）：按上一頁 / 下一頁，或手動改網址時，切到對應分頁
+  useEffect(() => {
+    const onHashChange = () => {
+      const tab = getTabFromHash();
+      if (tab) setActiveTab(tab as typeof activeTab);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [setActiveTab]);
 
   // Switch view tabs safely
   const renderActiveView = () => {
