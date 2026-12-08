@@ -186,14 +186,12 @@ export default function DashboardView({ onNavigate, expenses, currentUser }: Das
     <div className="space-y-6 md:space-y-8 animate-in fade-in duration-300">
       
       {/* Header Section with User Context Greeting */}
-      <section className="text-left flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1 border-b border-[#C3D3DE]/30">
+      <section className="text-left flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl md:text-3xl font-bold text-[#3A342E] tracking-tight mb-1 font-sans">
             午安，{currentUser.name}！
           </h1>
-          <p className="text-sm text-[#5C6873] md:text-[#74818E] font-medium font-sans">
-            今日也要保持愉悅的心情管理財務 · 財務概覽儀表板
-          </p>
+          
         </div>
 
         <div className="inline-flex items-center self-start sm:self-auto gap-2 px-3 py-1.5 bg-white/80 rounded-full border border-[#C3D3DE]/50 text-sm md:text-xs text-[#5C6873] md:text-[#74818E] shadow-2xs">

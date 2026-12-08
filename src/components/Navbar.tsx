@@ -165,9 +165,6 @@ export default function Navbar({
               <span className="text-lg sm:text-xl font-bold tracking-tight text-[#3A342E] group-hover:text-[#74818E] transition-colors font-sans">
                 Nagomi Ledger
               </span>
-              <span className="text-[9px] text-[#74818E] font-medium -mt-1 hidden sm:inline tracking-wider">
-                和風分帳 · 家計簿
-              </span>
             </div>
           </div>
 
