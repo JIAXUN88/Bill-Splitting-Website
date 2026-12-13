@@ -383,6 +383,8 @@ export default function SettlementView() {
   
   // Secondary view toggle: 'cards' (主要清單) or 'orders' (還款單據) or 'logs' (稽核軌跡)
   const [subView, setSubView] = useState<'cards' | 'orders' | 'logs'>('cards');
+  // 已結清區塊預設收合
+  const [isSettledExpanded, setIsSettledExpanded] = useState(false);
 
   // Checkbox selection for payable items
   const [selectedPayableCardIds, setSelectedPayableCardIds] = useState<Record<string, boolean>>({});
@@ -714,6 +716,66 @@ export default function SettlementView() {
     return items;
   }, [expenses, currentUser, pendingOrdersMap, settlementOrders]);
 
+  // Section 2.5: 動態生成「已結清卡片」 (Settled Cards，排除公積金，僅限本人為付款方或收款方)
+  const allSettledItems: ReceivableCardItem[] = useMemo(() => {
+    const items: ReceivableCardItem[] = [];
+
+    expenses.forEach(exp => {
+      if (exp.paymentMethod === 'OFFICIAL_FUND') return;
+      if (exp.status !== 'SETTLED') return;
+
+      const creditorId = resolveMemberId(undefined, exp.payer);
+      if (!exp.splitMembers || exp.splitMembers.length === 0) return;
+
+      if (creditorId === currentUser.id) {
+        exp.splitMembers.forEach(split => {
+          const debtorId = resolveMemberId(split.memberId, split.name);
+          if (debtorId === creditorId || debtorId === currentUser.id || split.amount <= 0) return;
+
+          items.push({
+            id: `${exp.id}-${debtorId}-settled`,
+            expenseId: exp.id,
+            expenseName: exp.name,
+            date: exp.date,
+            category: exp.category,
+            groupName: exp.groupName || '未指定群組',
+            debtorId,
+            debtorName: getMemberDisplayName(debtorId),
+            creditorId,
+            creditorName: getMemberDisplayName(creditorId),
+            amount: split.amount,
+            status: 'SETTLED',
+            isLocked: true
+          });
+        });
+      } else {
+        const mySplit = exp.splitMembers.find(m => resolveMemberId(m.memberId, m.name) === currentUser.id);
+        if (mySplit && mySplit.amount > 0) {
+          const debtorId = currentUser.id;
+          if (debtorId === creditorId) return;
+
+          items.push({
+            id: `${exp.id}-${creditorId}-settled`,
+            expenseId: exp.id,
+            expenseName: exp.name,
+            date: exp.date,
+            category: exp.category,
+            groupName: exp.groupName || '未指定群組',
+            debtorId,
+            debtorName: getMemberDisplayName(debtorId),
+            creditorId,
+            creditorName: getMemberDisplayName(creditorId),
+            amount: mySplit.amount,
+            status: 'SETTLED',
+            isLocked: true
+          });
+        }
+      }
+    });
+
+    return items;
+  }, [expenses, currentUser]);
+
   // Apply filters (Group & Month)
   const filterByGroupAndMonth = (dateStr: string, expId: string) => {
     const exp = expenses.find(e => e.id === expId);
@@ -775,6 +837,28 @@ export default function SettlementView() {
   // Active Tab Visibility Flags
   const showReceivables = activeTab === 'all' || activeTab === 'receivable' || (activeTab === 'pending' && filteredReceivables.length > 0);
   const showPayables = activeTab === 'all' || activeTab === 'payable' || (activeTab === 'pending' && filteredPayables.length > 0);
+
+  const filteredSettledItems = useMemo(() => {
+    if (activeTab === 'pending') return [];
+    const q = searchQuery.trim().toLowerCase();
+    return allSettledItems.filter(item => {
+      if (!filterByGroupAndMonth(item.date, item.expenseId)) return false;
+      if (activeTab === 'payable' && item.debtorId !== currentUser.id) return false;
+      if (activeTab === 'receivable' && item.creditorId !== currentUser.id) return false;
+      if (q) {
+        const matchesName = item.expenseName.toLowerCase().includes(q);
+        const matchesDebtor = item.debtorName.toLowerCase().includes(q);
+        const matchesCreditor = item.creditorName.toLowerCase().includes(q);
+        const matchesGroup = item.groupName.toLowerCase().includes(q);
+        if (!matchesName && !matchesDebtor && !matchesCreditor && !matchesGroup) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [allSettledItems, selectedGroup, selectedMonth, activeTab, expenses, searchQuery, currentUser.id]);
+
+  const showSettled = activeTab !== 'pending' && filteredSettledItems.length > 0;
 
   // Statistics
   const pendingCount = allReceivableItems.filter(i => i.status === 'PENDING_APPROVAL').length + 
@@ -1955,6 +2039,205 @@ export default function SettlementView() {
               )}
             </div>
           )}
+
+            {/* 3. 已結清區塊 (Settled - 預設收合，無資料時不顯示，唯讀) */}
+            {showSettled && (
+              <div className={(showPayables || showReceivables) ? "pt-8 border-t border-slate-100" : ""}>
+                {/* 區塊 Header：格式比照應付／應收帳款，點擊展開／收合 */}
+                <button
+                  type="button"
+                  onClick={() => setIsSettledExpanded(prev => !prev)}
+                  className="w-full bg-transparent pb-3.5 flex items-center justify-between border-b border-slate-100 cursor-pointer text-left"
+                >
+                  <div className="flex items-center gap-1.5 sm:gap-2">
+                    <span className="w-5.5 h-5.5 sm:w-6 sm:h-6 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center font-bold shrink-0">
+                      <CheckCircle size={14} />
+                    </span>
+                    <div className="flex items-baseline gap-1.5 sm:gap-2">
+                      <h2 className="text-sm sm:text-base font-bold text-[#3A342E] font-sans tracking-tight">
+                        已結清
+                      </h2>
+                      <span className="text-xs sm:text-sm text-slate-400 font-normal font-sans">
+                        (共 {filteredSettledItems.length} 筆)
+                      </span>
+                    </div>
+                  </div>
+                  <ChevronDown
+                    size={16}
+                    className={`text-slate-400 transition-transform duration-200 shrink-0 ${
+                      isSettledExpanded ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {isSettledExpanded && (
+                  <div className="mt-3 space-y-2">
+                    {filteredSettledItems.map((item) => (
+                      <div
+                        key={item.id}
+                        className="w-full py-3.5 px-4 sm:px-5 rounded-xl border border-slate-100 shadow-none bg-white select-none"
+                      >
+                        {/* Desktop View (≥ 1024px) */}
+                        <div className="hidden lg:flex items-center justify-between gap-3 w-full">
+                          <div className="flex items-center min-w-0 gap-3 sm:gap-4 shrink-0">
+                            <div className="w-5 shrink-0" aria-hidden="true" />
+
+                            <div className="flex items-center gap-1.5 shrink-0 w-[124px]">
+                              <div className="flex flex-col items-center">
+                                <div className="w-7 h-7 rounded-full bg-[#C1503B]/10 text-[#C1503B] flex items-center justify-center font-bold">
+                                  <User size={13} />
+                                </div>
+                                <span className="text-[10px] font-bold text-[#3A342E] mt-0.5 whitespace-nowrap">
+                                  {getMemberDisplayName(item.debtorId)}
+                                </span>
+                              </div>
+
+                              <ArrowRight size={13} className="text-[#74818E]/60 shrink-0 mx-1" />
+
+                              <div className="flex flex-col items-center">
+                                <div className="w-7 h-7 rounded-full bg-[#8FB96C]/15 text-[#8FB96C] flex items-center justify-center font-bold">
+                                  <User size={13} />
+                                </div>
+                                <span className="text-[10px] font-bold text-[#3A342E] mt-0.5 whitespace-nowrap">
+                                  {getMemberDisplayName(item.creditorId)}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="w-[78px] sm:w-[84px] shrink-0">
+                              <span className="text-xs sm:text-sm text-slate-400 font-sans whitespace-nowrap">
+                                {item.date}
+                              </span>
+                            </div>
+
+                            <div className="flex items-center gap-2.5 shrink-0">
+                              <SettlementCategoryPrefix category={item.category} />
+                              <div className="w-28 sm:w-36 md:w-44 shrink-0">
+                                <span className="text-sm font-medium text-slate-700 truncate block font-sans" title={item.expenseName}>
+                                  {item.expenseName}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="w-20 sm:w-28 shrink-0">
+                              <span className="text-xs sm:text-sm text-slate-400 font-normal font-sans truncate block" title={`所屬群組：${item.groupName}`}>
+                                {item.groupName}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-end gap-3 ml-auto shrink-0">
+                            <div className="w-20 flex items-center justify-center shrink-0">
+                              <SettlementStatusBadge status={item.status} />
+                            </div>
+                            <div className="w-28 text-right text-sm sm:text-base font-bold font-sans text-slate-800 shrink-0 whitespace-nowrap">
+                              NT${item.amount.toLocaleString()}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Phone View (< 640px) */}
+                        <div className="sm:hidden flex items-start gap-2.5 w-full">
+                          <div className="w-5 shrink-0 mt-0.5" aria-hidden="true" />
+
+                          <div className="min-w-0 flex-1 flex flex-col gap-1">
+                            <div className="flex items-center justify-between gap-2 w-full">
+                              <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                                <span className="text-sm font-medium text-slate-800 truncate block font-sans" title={item.expenseName}>
+                                  {item.expenseName}
+                                </span>
+                                <SettlementMicroStatusBadge status={item.status} />
+                              </div>
+
+                              <div className="flex items-center gap-1.5 shrink-0 whitespace-nowrap ml-1">
+                                <span className="text-right text-base font-bold font-sans text-slate-800 shrink-0 whitespace-nowrap">
+                                  NT${item.amount.toLocaleString()}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="text-xs text-gray-500 font-sans truncate flex items-center gap-1.5 min-w-0">
+                              <div className="inline-flex items-center gap-1 shrink-0">
+                                <div className={`w-4 h-4 rounded-full flex items-center justify-center font-bold shrink-0 ${
+                                  item.debtorId === currentUser.id
+                                    ? 'bg-[#8FB96C]/15 text-[#8FB96C]'
+                                    : 'bg-[#C1503B]/10 text-[#C1503B]'
+                                }`}>
+                                  <User size={10} />
+                                </div>
+                                <span className="font-medium text-slate-600 truncate max-w-[80px]">
+                                  {item.debtorId === currentUser.id
+                                    ? getMemberDisplayName(item.creditorId)
+                                    : getMemberDisplayName(item.debtorId)}
+                                </span>
+                              </div>
+                              <span className="shrink-0 text-slate-300">·</span>
+                              <span className="shrink-0">{item.date}</span>
+                              <span className="shrink-0 text-slate-300">·</span>
+                              <span className="truncate">{item.groupName}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Tablet View (640px ≤ width < 1024px) */}
+                        <div className="hidden sm:flex lg:hidden items-center justify-between gap-2.5 sm:gap-4 w-full">
+                          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+                            <div className="w-5 shrink-0" aria-hidden="true" />
+
+                            <div className="flex items-center gap-1 shrink-0">
+                              <div className="flex flex-col items-center">
+                                <div className="w-6 h-6 rounded-full bg-[#C1503B]/10 text-[#C1503B] flex items-center justify-center font-bold">
+                                  <User size={12} />
+                                </div>
+                                <span className="text-[10px] font-bold text-[#3A342E] mt-0.5 whitespace-nowrap">
+                                  {getMemberDisplayName(item.debtorId)}
+                                </span>
+                              </div>
+
+                              <ArrowRight size={12} className="text-[#74818E]/60 shrink-0 mx-0.5" />
+
+                              <div className="flex flex-col items-center">
+                                <div className="w-6 h-6 rounded-full bg-[#8FB96C]/15 text-[#8FB96C] flex items-center justify-center font-bold">
+                                  <User size={12} />
+                                </div>
+                                <span className="text-[10px] font-bold text-[#3A342E] mt-0.5 whitespace-nowrap">
+                                  {getMemberDisplayName(item.creditorId)}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="min-w-0 flex-1 px-1 sm:px-2">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="w-5 h-5 rounded-md bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                                {React.createElement(getCategoryIcon(item.category), { size: 12 })}
+                              </span>
+                              <span className="text-sm font-medium text-slate-700 truncate block font-sans" title={item.expenseName}>
+                                {item.expenseName}
+                              </span>
+                            </div>
+                            <div className="text-xs text-stone-400 font-sans truncate mt-0.5 flex items-center gap-1 min-w-0">
+                              <span className="shrink-0">{item.date}</span>
+                              <span className="shrink-0">·</span>
+                              <span className="truncate">{item.groupName}</span>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-col items-end justify-center shrink-0 gap-1 pl-1">
+                            <div className="text-right text-sm sm:text-base font-bold font-sans text-slate-800 shrink-0 whitespace-nowrap">
+                              NT${item.amount.toLocaleString()}
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <SettlementStatusBadge status={item.status} />
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
           {/* 待確認專用空狀態 */}
           {activeTab === 'pending' && filteredReceivables.length === 0 && filteredPayables.length === 0 && (

@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+@theme {
+  --color-white: #FEFEFC;
+}
+
 html {
   overflow-y: auto;
   overflow-x: hidden;
