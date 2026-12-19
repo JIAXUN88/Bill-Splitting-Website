@@ -162,7 +162,7 @@ export default function Navbar({
               />
             </div>
             <div className="flex flex-col">
-              <span className="text-lg sm:text-xl font-bold tracking-tight text-[#3A342E] group-hover:text-[#74818E] transition-colors font-sans">
+              <span className="text-lg sm:text-xl font-bold tracking-tight text-[#3A342E] group-hover:text-[#74818E] transition-colors font-logo">
                 Nagomi Ledger
               </span>
             </div>
