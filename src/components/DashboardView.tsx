@@ -10,17 +10,20 @@ import {
   Music,
   PiggyBank,
   Plus,
-  Compass
+  Compass,
+  ChevronRight
 } from 'lucide-react';
 import { ActiveTab, ExpenseItem, AppUser } from '../types';
 import { useLedger } from '../context/LedgerContext';
 import DepositFundModal from './DepositFundModal';
+import BalanceDetailModal, { BalanceRow } from './BalanceDetailModal';
 import { getCategoryIcon } from './ExpensesView';
 
 interface DashboardViewProps {
   onNavigate: (tab: ActiveTab) => void;
   expenses: ExpenseItem[];
   currentUser: AppUser;
+  onOpenSettlementForPerson: (personKey: string) => void;
 }
 
 // Helpers to match expense records and split members with the current active user
@@ -60,10 +63,19 @@ function isUserPayer(payerString: string, user: AppUser): boolean {
   return false;
 }
 
-export default function DashboardView({ onNavigate, expenses, currentUser }: DashboardViewProps) {
+// 將各種寫法的名字統一成固定的人名，避免「小林」與「小林 (Bob)」被分成兩列
+function resolvePerson(name: string): { key: string; label: string; initial: string } {
+  if (name.includes('小林') || name.includes('Bob')) return { key: 'user_lin', label: '小林', initial: '林' };
+  if (name.includes('阿明') || name.includes('Charlie')) return { key: 'user_ming', label: '阿明', initial: '明' };
+  if (name.includes('我') || name.includes('自己') || name.includes('Alice')) return { key: 'user_me', label: 'Alice', initial: 'A' };
+  return { key: name, label: name, initial: name.charAt(0) };
+}
+
+export default function DashboardView({ onNavigate, expenses, currentUser, onOpenSettlementForPerson }: DashboardViewProps) {
   const { groupFundBalance, enableReserveFund, setSelectedExpenseGroupFilter } = useLedger();
   const [isDepositModalOpen, setIsDepositModalOpen] = useState(false);
   const [depositGroupName, setDepositGroupName] = useState('小室友們');
+  const [balanceModal, setBalanceModal] = useState<'receivable' | 'payable' | null>(null);
 
   // Handle clicking group card: navigate to details and filter by that group
   const handleGroupCardClick = (groupName: string) => {
@@ -121,6 +133,30 @@ export default function DashboardView({ onNavigate, expenses, currentUser }: Das
     }
     return sum;
   }, 0);
+
+  const buildBalanceRows = (kind: 'receivable' | 'payable'): BalanceRow[] => {
+    const map = new Map<string, BalanceRow>();
+    const add = (name: string, amount: number) => {
+      const p = resolvePerson(name);
+      const prev = map.get(p.key);
+      map.set(p.key, { key: p.key, label: p.label, initial: p.initial, amount: (prev?.amount ?? 0) + amount });
+    };
+    expenses.forEach((item) => {
+      if (item.isLocked || item.payer === '公積金支付') return;
+      if (!item.splitMembers || item.splitMembers.length === 0) return;
+      if (kind === 'receivable' && isUserPayer(item.payer, currentUser)) {
+        item.splitMembers
+          .filter((m) => !isUserMember(m.name, currentUser))
+          .forEach((m) => add(m.name, m.amount));
+      }
+      if (kind === 'payable' && !isUserPayer(item.payer, currentUser)) {
+        const mine = item.splitMembers.find((m) => isUserMember(m.name, currentUser));
+        if (mine) add(item.payer, mine.amount);
+      }
+    });
+    return Array.from(map.values()).filter((r) => r.amount > 0).sort((a, b) => b.amount - a.amount);
+  };
+  const balanceRows = balanceModal ? buildBalanceRows(balanceModal) : [];
 
   // 計算「小室友們」群組之未抵銷待結算金額 (以 currentUser 視角，嚴格遵循無強制雙向抵銷原則)
   const roommatesReceivable = expenses
@@ -194,10 +230,7 @@ export default function DashboardView({ onNavigate, expenses, currentUser }: Das
           
         </div>
 
-        <div className="inline-flex items-center self-start sm:self-auto gap-2 px-3 py-1.5 bg-white/80 rounded-full border border-[#C3D3DE]/50 text-sm md:text-xs text-[#5C6873] md:text-[#74818E] shadow-2xs">
-          <span className="w-2 h-2 rounded-full bg-[#8FB96C]"></span>
-          <span>當前身分：<strong className="text-[#3A342E]">{currentDisplayName}</strong> ({currentUser.role})</span>
-        </div>
+
       </section>
 
       {/* Row 1: Core Dynamic Metrics (Bound to currentUser) */}
@@ -221,8 +254,12 @@ export default function DashboardView({ onNavigate, expenses, currentUser }: Das
         </div>
 
         {/* Metric 2: 總應收金額 */}
-        <div 
-          className="bg-white rounded-xl p-5 sm:p-6 shadow-sm border border-[#C3D3DE]/30 text-left cursor-default select-text group hover:shadow-md transition-shadow"
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => setBalanceModal('receivable')}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setBalanceModal('receivable'); } }}
+          className="bg-white rounded-xl p-5 sm:p-6 shadow-sm border border-[#C3D3DE]/30 text-left cursor-pointer group hover:shadow-md transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#606D7A]/40"
         >
           <div className="flex justify-between items-start">
             <div>
@@ -231,16 +268,21 @@ export default function DashboardView({ onNavigate, expenses, currentUser }: Das
             </div>
             <TrendingDown className="text-[#8FB96C] w-5 h-5 shrink-0" />
           </div>
-          <div className="mt-5 sm:mt-6">
+          <div className="mt-5 sm:mt-6 flex items-end justify-between gap-2">
             <span className="text-3xl md:text-4xl font-extrabold text-[#3A342E] tracking-tight font-sans">
               NT${totalReceivable.toLocaleString()}
             </span>
+            <span className="flex items-center gap-0.5 text-xs font-medium text-[#74818E] shrink-0 pb-1">查看明細<ChevronRight size={14} /></span>
           </div>
         </div>
 
         {/* Metric 3: 總應付金額 */}
-        <div 
-          className="bg-white rounded-xl p-5 sm:p-6 shadow-sm border border-[#C3D3DE]/30 text-left cursor-default select-text group hover:shadow-md transition-shadow"
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => setBalanceModal('payable')}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setBalanceModal('payable'); } }}
+          className="bg-white rounded-xl p-5 sm:p-6 shadow-sm border border-[#C3D3DE]/30 text-left cursor-pointer group hover:shadow-md transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#606D7A]/40"
         >
           <div className="flex justify-between items-start">
             <div>
@@ -249,10 +291,11 @@ export default function DashboardView({ onNavigate, expenses, currentUser }: Das
             </div>
             <TrendingUp className="text-[#C1503B] w-5 h-5 shrink-0" />
           </div>
-          <div className="mt-5 sm:mt-6">
+          <div className="mt-5 sm:mt-6 flex items-end justify-between gap-2">
             <span className="text-3xl md:text-4xl font-extrabold text-[#3A342E] tracking-tight font-sans">
               NT${totalPayable.toLocaleString()}
             </span>
+            <span className="flex items-center gap-0.5 text-xs font-medium text-[#74818E] shrink-0 pb-1">查看明細<ChevronRight size={14} /></span>
           </div>
         </div>
       </section>
@@ -425,6 +468,15 @@ export default function DashboardView({ onNavigate, expenses, currentUser }: Das
         isOpen={isDepositModalOpen}
         onClose={() => setIsDepositModalOpen(false)}
         groupName={depositGroupName}
+      />
+
+      <BalanceDetailModal
+        isOpen={balanceModal !== null}
+        type={balanceModal ?? 'receivable'}
+        subtitle={balanceModal === 'payable' ? `${currentDisplayName} 應付款給他人` : `他人應付款給 ${currentDisplayName}`}
+        rows={balanceRows}
+        onSelectRow={(key) => { setBalanceModal(null); onOpenSettlementForPerson(key); }}
+        onClose={() => setBalanceModal(null)}
       />
 
     </div>

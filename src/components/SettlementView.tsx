@@ -46,6 +46,13 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { useLedger } from '../context/LedgerContext';
 import { SettlementOrder } from '../types';
+import CustomSelect from './CustomSelect';
+
+const PERSON_OPTIONS = [
+  { value: 'user_me', label: 'Alice' },
+  { value: 'user_lin', label: '小林' },
+  { value: 'user_ming', label: '阿明' }
+];
 
 // Card item for Receivable (他人欠我代墊款)
 export interface ReceivableCardItem {
@@ -304,7 +311,13 @@ export function SettlementRejectReasonBadge({
   );
 }
 
-export default function SettlementView() {
+export default function SettlementView({
+  initialPerson = 'all',
+  onInitialPersonConsumed
+}: {
+  initialPerson?: string;
+  onInitialPersonConsumed?: () => void;
+}) {
   const {
     expenses,
     settlementOrders,
@@ -321,6 +334,10 @@ export default function SettlementView() {
   const groupDropdownRef = useRef<HTMLDivElement>(null);
 
   const [selectedMonth, setSelectedMonth] = useState<string>('all');
+  const [selectedPerson, setSelectedPerson] = useState<string>(initialPerson);
+  useEffect(() => {
+    if (initialPerson !== 'all') onInitialPersonConsumed?.();
+  }, []);
   const [isMonthDropdownOpen, setIsMonthDropdownOpen] = useState<boolean>(false);
   const monthDropdownRef = useRef<HTMLDivElement>(null);
   const [isStatusDropdownOpen, setIsStatusDropdownOpen] = useState<boolean>(false);
@@ -776,6 +793,16 @@ export default function SettlementView() {
     return items;
   }, [expenses, currentUser]);
 
+  const personOptions = [
+    { value: 'all', label: '全部對象' },
+    ...PERSON_OPTIONS.filter((p) => p.value !== currentUser.id)
+  ];
+  const matchesPerson = (item: { debtorId: string; creditorId: string }) => {
+    if (selectedPerson === 'all') return true;
+    const counterpartyId = item.debtorId === currentUser.id ? item.creditorId : item.debtorId;
+    return counterpartyId === selectedPerson;
+  };
+
   // Apply filters (Group & Month)
   const filterByGroupAndMonth = (dateStr: string, expId: string) => {
     const exp = expenses.find(e => e.id === expId);
@@ -798,6 +825,7 @@ export default function SettlementView() {
     const q = searchQuery.trim().toLowerCase();
     return allReceivableItems.filter(item => {
       if (!filterByGroupAndMonth(item.date, item.expenseId)) return false;
+      if (!matchesPerson(item)) return false;
       if (activeTab === 'pending') {
         if (item.status !== 'PENDING_APPROVAL') return false;
       }
@@ -812,12 +840,13 @@ export default function SettlementView() {
       }
       return true;
     });
-  }, [allReceivableItems, selectedGroup, selectedMonth, activeTab, expenses, searchQuery]);
+  }, [allReceivableItems, selectedGroup, selectedMonth, selectedPerson, activeTab, expenses, searchQuery]);
 
   const filteredPayables = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return allPayableItems.filter(item => {
       if (!filterByGroupAndMonth(item.date, item.expenseId)) return false;
+      if (!matchesPerson(item)) return false;
       if (activeTab === 'pending') {
         if (item.status !== 'PENDING_APPROVAL') return false;
       }
@@ -832,7 +861,7 @@ export default function SettlementView() {
       }
       return true;
     });
-  }, [allPayableItems, selectedGroup, selectedMonth, activeTab, expenses, searchQuery]);
+  }, [allPayableItems, selectedGroup, selectedMonth, selectedPerson, activeTab, expenses, searchQuery]);
 
   // Active Tab Visibility Flags
   const showReceivables = activeTab === 'all' || activeTab === 'receivable' || (activeTab === 'pending' && filteredReceivables.length > 0);
@@ -843,6 +872,7 @@ export default function SettlementView() {
     const q = searchQuery.trim().toLowerCase();
     return allSettledItems.filter(item => {
       if (!filterByGroupAndMonth(item.date, item.expenseId)) return false;
+      if (!matchesPerson(item)) return false;
       if (activeTab === 'payable' && item.debtorId !== currentUser.id) return false;
       if (activeTab === 'receivable' && item.creditorId !== currentUser.id) return false;
       if (q) {
@@ -856,7 +886,7 @@ export default function SettlementView() {
       }
       return true;
     });
-  }, [allSettledItems, selectedGroup, selectedMonth, activeTab, expenses, searchQuery, currentUser.id]);
+  }, [allSettledItems, selectedGroup, selectedMonth, selectedPerson, activeTab, expenses, searchQuery, currentUser.id]);
 
   const showSettled = activeTab !== 'pending' && filteredSettledItems.length > 0;
 
@@ -1091,7 +1121,7 @@ export default function SettlementView() {
               type="button"
               onClick={() => setIsMobileFilterOpen(true)}
               className={`flex items-center justify-center w-[38px] h-[38px] rounded-xl border transition-colors shrink-0 cursor-pointer relative ${
-                selectedGroup !== 'all' || selectedMonth !== 'all' || activeTab !== 'all'
+                selectedGroup !== 'all' || selectedMonth !== 'all' || activeTab !== 'all' || selectedPerson !== 'all'
                   ? 'bg-slate-700 text-white border-slate-700'
                   : 'bg-white/80 text-slate-600 hover:bg-slate-50 border-slate-200'
               }`}
@@ -1099,7 +1129,7 @@ export default function SettlementView() {
               title="開啟全頁篩選"
             >
               <SlidersHorizontal size={17} />
-              {(selectedGroup !== 'all' || selectedMonth !== 'all' || activeTab !== 'all') && (
+              {(selectedGroup !== 'all' || selectedMonth !== 'all' || activeTab !== 'all' || selectedPerson !== 'all') && (
                 <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-[#C1503B] rounded-full ring-2 ring-[#FAF7EE]" />
               )}
             </button>
@@ -1223,12 +1253,20 @@ export default function SettlementView() {
                   </div>
                 )}
               </div>
+
+              <CustomSelect
+                value={selectedPerson}
+                onChange={setSelectedPerson}
+                options={personOptions}
+                triggerIcon={User}
+                className="shrink-0"
+              />
             </div>
 
             {/* 右側固定：Tablet / Mobile 顯示「全部狀態」下拉選單靠右對齊 (ml-auto)；Desktop (≥ 1024px) 顯示 Segmented Control */}
             <div className="ml-auto shrink-0 flex items-center">
               {/* 第 3 個下拉選單：狀態選單 (僅在 < 1024px Tablet / Phone 顯示，靠右對齊) */}
-              <div className="relative shrink-0 ml-auto lg:hidden" ref={statusDropdownRef}>
+              <div className="relative shrink-0 ml-auto" ref={statusDropdownRef}>
                 <button
                   type="button"
                   onClick={() => setIsStatusDropdownOpen(prev => !prev)}
@@ -1289,7 +1327,7 @@ export default function SettlementView() {
               </div>
 
               {/* 切換 Tab：全部 | 應付 | 應收 | 待確認 (Segmented Control，僅 lg ≥ 1024px 顯示) */}
-              <div className="hidden lg:flex items-center bg-stone-100/80 p-1 rounded-xl border border-stone-200/60 font-sans gap-1 shrink-0">
+              <div className="hidden items-center bg-stone-100/80 p-1 rounded-xl border border-stone-200/60 font-sans gap-1 shrink-0">
               <button
                 onClick={() => {
                   setActiveTab('all');
@@ -2282,13 +2320,14 @@ export default function SettlementView() {
                   <span className="font-bold text-base text-[#3A342E]">結算中心篩選</span>
                 </div>
                 <div className="flex items-center gap-3">
-                  {(selectedGroup !== 'all' || selectedMonth !== 'all' || activeTab !== 'all') && (
+                  {(selectedGroup !== 'all' || selectedMonth !== 'all' || activeTab !== 'all' || selectedPerson !== 'all') && (
                     <button
                       type="button"
                       onClick={() => {
                         setSelectedGroup('all');
                         setSelectedMonth('all');
                         setActiveTab('all');
+                        setSelectedPerson('all');
                       }}
                       className="text-xs text-[#C1503B] hover:underline font-medium cursor-pointer"
                     >
@@ -2368,6 +2407,29 @@ export default function SettlementView() {
                     <option value="payable">應付帳款 ({allPayableItems.length})</option>
                     <option value="receivable">應收帳款 ({allReceivableItems.length})</option>
                     <option value="pending">待確認 ({pendingCount})</option>
+                  </select>
+                  <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
+                    <ChevronDown size={16} />
+                  </div>
+                </div>
+              </div>
+
+              {/* 4. 對象 */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-[#74818E] uppercase tracking-wider">
+                  對象
+                </label>
+                <div className="relative">
+                  <select
+                    value={selectedPerson}
+                    onChange={(e) => setSelectedPerson(e.target.value)}
+                    className="w-full appearance-none px-3.5 py-2.5 bg-white border border-stone-200 rounded-xl text-sm font-medium text-[#3A342E] hover:border-slate-400 hover:bg-slate-50/50 focus:outline-none focus:ring-2 focus:ring-[#74818E]/20 focus:border-[#74818E] cursor-pointer transition-colors shadow-2xs font-sans pr-9"
+                  >
+                    {personOptions.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
                   </select>
                   <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
                     <ChevronDown size={16} />

@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { ActiveTab, AppUser, TEST_USERS } from '../types';
 import { useLedger } from '../context/LedgerContext';
+import logoDog from '../assets/logo-dog V3.png';
 
 interface NavbarProps {
   activeTab: ActiveTab;
@@ -149,21 +150,24 @@ export default function Navbar({
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between relative">
           
           {/* Brand Logo & Name */}
-          <div 
-            onClick={() => setActiveTab('home')} 
-            className="flex items-center gap-3 cursor-pointer select-none group"
+          <div
+            onClick={() => setActiveTab('home')}
+            className="flex items-center gap-1.5 cursor-pointer select-none"
             id="navbar-brand"
           >
-            <div className="w-9 h-9 rounded-lg overflow-hidden bg-white/60 flex items-center justify-center p-1 border border-[#C3D3DE]/60 shadow-2xs group-hover:scale-105 transition-transform">
-              <img 
-                alt="Nagomi Ledger Logo" 
-                className="w-full h-full object-contain" 
-                src="https://lh3.googleusercontent.com/aida-public/AB6AXuAMzqi-VWFRanu2EN9vHiW-sdVCksaGuF8lJsKIjV3u1Y5bp6XdQjRKtaNmZYSQp_XxqSsCfqoNZ_FCuPs8gz72Whd_m-V1I3KaVXJcUpJNPivRuOT6numrb2SUb6oVz1czUoudYg5PJMoDfEz1N7DEqyxyqKejZZfsUHH--oQfZs3FeIUishtDvMFHC1TZSpBauxLyZHjaGzhDpYSoUxC6tq3zAp58_M4M4sGKjDkhfIaD7-5JKimPYB-Yw-bSXV5dy80"
+            <div className="w-10 h-10 sm:w-12 sm:h-12 shrink-0 flex items-center justify-center">
+              <img
+                src={logoDog}
+                alt="Nagomi 帳帳好還 Logo"
+                className="w-full h-full object-contain"
               />
             </div>
-            <div className="flex flex-col">
-              <span className="text-lg sm:text-xl font-bold tracking-tight text-[#3A342E] group-hover:text-[#74818E] transition-colors font-logo">
-                Nagomi Ledger
+            <div className="flex flex-col items-center leading-none">
+              <span className="text-lg sm:text-[22px] font-bold text-[#3A342E]">
+                帳帳好還
+              </span>
+              <span className="mt-0 pl-[0.14em] font-logo text-[11px] sm:text-xs font-bold tracking-[0.14em] text-[#606D7A]">
+                NAGOMI
               </span>
             </div>
           </div>
@@ -302,17 +306,7 @@ export default function Navbar({
               )}
             </div>
 
-            {/* Reset Test Data Button (Desktop Ghost/Outline Style) */}
-            <button
-              type="button"
-              id="reset-data-btn"
-              onClick={handleResetDataClick}
-              title="重置測試資料 (恢復為預設初始資料)"
-              className="hidden lg:inline-flex items-center px-3 py-2 text-xs font-medium text-[#74818E] hover:text-[#3A342E] hover:bg-[#C3D3DE]/30 active:bg-[#C3D3DE]/50 border border-[#C3D3DE]/60 rounded-lg transition-all gap-1.5 cursor-pointer shadow-2xs"
-            >
-              <RotateCcw size={14} className="text-[#74818E]" />
-              <span>重置資料</span>
-            </button>
+            
 
             {/* Quick Record Button (Desktop) - Direct Trigger */}
             <button 

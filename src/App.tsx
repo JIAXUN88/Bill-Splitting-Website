@@ -42,6 +42,7 @@ function AppContent() {
 
     // 網址與分頁同步（1/3）：第一次載入時，若網址已有分頁（例如 #/settlement），就切到該分頁
   const [hashReady, setHashReady] = useState(false);
+  const [settlementPerson, setSettlementPerson] = useState<string>('all');
   useEffect(() => {
     const tab = getTabFromHash();
     if (tab && tab !== activeTab) setActiveTab(tab as typeof activeTab);
@@ -80,6 +81,7 @@ function AppContent() {
             onNavigate={(tab) => setActiveTab(tab)} 
             expenses={expenses}
             currentUser={currentUser}
+            onOpenSettlementForPerson={(personKey) => { setSettlementPerson(personKey); setActiveTab('settlement'); }}
           />
         );
       case 'details':
@@ -95,7 +97,7 @@ function AppContent() {
           />
         );
       case 'settlement':
-        return <SettlementView />;
+        return <SettlementView initialPerson={settlementPerson} onInitialPersonConsumed={() => setSettlementPerson('all')} />;
       case 'reports':
         return <ReportsView expenses={expenses} />;
       case 'settings':
@@ -106,6 +108,7 @@ function AppContent() {
             onNavigate={(tab) => setActiveTab(tab)} 
             expenses={expenses}
             currentUser={currentUser}
+            onOpenSettlementForPerson={(personKey) => { setSettlementPerson(personKey); setActiveTab('settlement'); }}
           />
         );
     }
